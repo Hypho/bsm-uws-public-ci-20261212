@@ -26,11 +26,11 @@ permissions:
 jobs:
   simulation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 165
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(inputs.profile == 'bootstrap' && '[1,2,3,4,5,6,7,8]' || '[0]') }}
+        shard: ${{ fromJSON(inputs.profile == 'bootstrap' && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]' || '[0]') }}
     env:
       BSM_CI_PROFILE: ${{ inputs.profile || 'smoke' }}
       BSM_CI_SHARD: ${{ matrix.shard }}
@@ -72,11 +72,11 @@ jobs:
               fi
               ;;
             bootstrap)
-              [[ "$BSM_CI_SHARD" =~ ^[1-8]$ ]]
-              for index in "$((2*BSM_CI_SHARD-1))" "$((2*BSM_CI_SHARD))"; do
-                printf -v label 'model-fsm-bootstrap-%02d' "$index"
-                cp -a "$published_model" "$private_dir/$label"
-              done
+              [[ "$BSM_CI_SHARD" =~ ^([1-9]|1[0-8])$ ]]
+              printf -v label 'model-fsm-bootstrap-%02d' "$BSM_CI_SHARD"
+              if [[ "$BSM_CI_SHARD" == 17 ]]; then label=model-fsm-reference; fi
+              if [[ "$BSM_CI_SHARD" == 18 ]]; then label=model-cl3-reference; fi
+              cp -a "$published_model" "$private_dir/$label"
               ;;
             candidate)
               test -n "$BSM_CI_PARAMETERS"

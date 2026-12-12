@@ -68,19 +68,11 @@ pump_flow(station1, 'pumpCapacity1', 'Mux1');
 replace_input(station2, 'Mux1', 2, 'FSM command');
 pump_flow(station4, 'pumpCapacity4', 'Mux');
 
-% The release divider takes the through-flow limit; the paper specifies flow
-% towards ST4. Convert the requested diversion using the available inflow.
-add_block('simulink/Signal Routing/Demux', [diversion4 '/FSM inflow'], 'Outputs', '[5 1]');
-connect(diversion4, 'Sum4', 1, 'FSM inflow', 1);
-add_block('simulink/Math Operations/Gain', [diversion4 '/FSM diversion flow'], 'Gain', 'Qthrottle');
-connect(diversion4, 'FSM command', 1, 'FSM diversion flow', 1);
-add_block('simulink/Math Operations/Sum', [diversion4 '/FSM through flow'], 'Inputs', '+-');
-connect(diversion4, 'FSM inflow', 2, 'FSM through flow', 1);
-connect(diversion4, 'FSM diversion flow', 1, 'FSM through flow', 2);
-add_block('simulink/Discontinuities/Saturation', [diversion4 '/FSM nonnegative flow'], ...
-    'LowerLimit', '0', 'UpperLimit', 'inf');
-connect(diversion4, 'FSM through flow', 1, 'FSM nonnegative flow', 1);
-replace_input(diversion4, 'Mux', 2, 'FSM nonnegative flow');
+% Use the native CL3 gate definition. Flow below the quota proceeds downstream.
+% The excess enters ST4. Pump 4 returns stored flow upstream of this divider.
+add_block('simulink/Math Operations/Gain', [diversion4 '/FSM through quota'], 'Gain', 'Qthrottle');
+connect(diversion4, 'FSM command', 1, 'FSM through quota', 1);
+replace_input(diversion4, 'Mux', 2, 'FSM through quota');
 end
 
 function pump_flow(system, capacity, mux)

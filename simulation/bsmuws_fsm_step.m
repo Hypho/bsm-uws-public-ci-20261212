@@ -6,7 +6,7 @@ function [commands, state, entered] = bsmuws_fsm_step(levels, tuning, timeDays, 
 %   commands = [Pump1 Valve2 Diversion4 Pump4], all normalized to 0..1.
 %   Initialize state to uint8(zeros(1,4)) and entered to zeros(1,4).
 %   Feed the returned state and entered back at the next discrete hit.
-%   Diversion4 is the multiplier on desired flow to ST4, not Qthrottle.
+%   Diversion4 multiplies the CL3 through-flow quota at the ST4 divider.
 %#codegen
 
     highLevel = tuning(1);
@@ -50,7 +50,7 @@ function [commands, state, entered] = bsmuws_fsm_step(levels, tuning, timeDays, 
         end
     end
 
-    % Figure 5. Return the fraction of Q_dev to be diverted to ST4.
+    % Figure 5. Return the fraction to apply to the native divider.
     if state(3) == 0
         next(3) = uint8(1);
     elseif timeDays - entered(3) >= dwellDays - 1e-12

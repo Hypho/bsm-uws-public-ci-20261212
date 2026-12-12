@@ -58,7 +58,7 @@ end
 
 function run_bootstrap_shard(privateDir, resultDir)
     shard = str2double(getenv('BSM_CI_SHARD'));
-    assert(ismember(shard, 1:8), 'Invalid BSM-UWS bootstrap shard.');
+    assert(ismember(shard, 1:18), 'Invalid BSM-UWS bootstrap shard.');
     parameters = [ ...
         3.7, 1.5, 3.7, 0.7;
         2.5, 1.5, 3.7, 0.7;
@@ -76,14 +76,18 @@ function run_bootstrap_shard(privateDir, resultDir)
         3.7, 2.8, 3.7, 0.9;
         3.7, 1.5, 4.9, 0.9;
         4.1, 3.7, 4.4, 1.0];
-    results = false(1, 2);
-    for draw = 1:2
-        row = 2 * (shard - 1) + draw;
-        phase = sprintf('bootstrap-%02d', row);
-        results(draw) = capture_stage(@() simulate_case(privateDir, 'fsm', ...
-            phase, 20, parameters(row, :)), resultDir, ['fsm-' phase]);
+    if shard == 17
+        passed = capture_stage(@() simulate_case(privateDir, 'fsm', 'reference', 20), ...
+            resultDir, 'fsm-reference');
+    elseif shard == 18
+        passed = capture_stage(@() simulate_case(privateDir, 'cl3', 'reference', 20), ...
+            resultDir, 'cl3-reference');
+    else
+        phase = sprintf('bootstrap-%02d', shard);
+        passed = capture_stage(@() simulate_case(privateDir, 'fsm', ...
+            phase, 20, parameters(shard, :)), resultDir, ['fsm-' phase]);
     end
-    if ~all(results)
+    if ~passed
         error('BSMUWS:BootstrapFailed', 'A native bootstrap case failed. Diagnostic bundle will be encrypted.');
     end
 end
