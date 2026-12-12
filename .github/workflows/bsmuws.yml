@@ -50,6 +50,7 @@ jobs:
           cp -a "$published_model" "$private_dir/model-fsm-smoke"
           if [[ "$BSM_CI_PROFILE" == full ]]; then
             cp -a "$published_model" "$private_dir/model-ol-full"
+            cp -a "$published_model" "$private_dir/model-cl3-full"
             cp -a "$published_model" "$private_dir/model-fsm-full"
           fi
 

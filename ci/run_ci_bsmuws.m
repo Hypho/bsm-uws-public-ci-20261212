@@ -20,9 +20,11 @@ function run_ci_bsmuws()
     if strcmp(getenv('BSM_CI_PROFILE'), 'full')
         openLoopPassed = capture_stage(@() simulate_case(privateDir, 'ol', ...
             'full', 20), resultDir, 'ol-full');
+        releaseControlPassed = capture_stage(@() simulate_case(privateDir, 'cl3', ...
+            'full', 20), resultDir, 'cl3-full');
         fsmPassed = capture_stage(@() simulate_case(privateDir, 'fsm', ...
             'full', 20), resultDir, 'fsm-full');
-        if ~(openLoopPassed && fsmPassed)
+        if ~(openLoopPassed && releaseControlPassed && fsmPassed)
             error('BSMUWS:FullFailed', 'Native 20-day run failed. Diagnostic bundle will be encrypted.');
         end
     end
