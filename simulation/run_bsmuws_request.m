@@ -33,6 +33,11 @@ set_param(model, 'StartTime', '0', 'StopTime', sprintf('%.17g', end_day), ...
     'OutputOption', 'SpecifiedOutputTimes', ...
     'OutputTimes', sprintf('[0:1/288:%.17g]', end_day), ...
     'SimulationMode', 'normal', 'ReturnWorkspaceOutputs', 'off');
+% Log the same physical reporting grid in each release To File sink.
+sinks = find_system(model, 'LookUnderMasks', 'all', 'FollowLinks', 'on', 'BlockType', 'ToFile');
+for i = 1:numel(sinks)
+    set_param(sinks{i}, 'SampleTime', '1/288');
+end
 
 simulation = tic;
 evalin('base', ['sim(''', model, ''');']);
@@ -56,6 +61,7 @@ metrics.matlab_release = version('-release');
 if mode == "fsm"
     metrics.parameters = request.parameters;
     metrics.controller_sample_min = 1;
+    metrics.controller_measurement_delay_min = 1;
 end
 
 result = fopen(request.result_path, 'w');
@@ -102,9 +108,12 @@ for i = 1:numel(files)
     data = load(fullfile(files(i).folder, files(i).name), label);
     trace = data.(label);
     trace_time = trace(1, :)';
-    assert(numel(trace_time) == numel(time) && max(abs(trace_time - time(:))) <= 1e-8, ...
-        'Unexpected reporting timeline for %s.', label);
-    assignin('base', label, trace(2:end, :)');
+    trace_index = round(trace_time * 288) + 1;
+    assert(all(trace_index >= 1 & trace_index <= numel(time)) && ...
+        all(abs(trace_time - time(trace_index)) <= 1e-8), 'Unexpected reporting timestamps for %s.', label);
+    [grid, positions] = unique(trace_index, 'last');
+    assert(isequal(grid(:), (1:numel(time))'), 'Incomplete reporting grid for %s.', label);
+    assignin('base', label, trace(2:end, positions)');
 end
 assignin('base', 'startindex', 1);
 assignin('base', 'stopindex', numel(time)-1);

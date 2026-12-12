@@ -41,7 +41,13 @@ chart.Script = sprintf([ ...
 chart.ChartUpdate = 'DISCRETE';
 chart.SampleTime = '1/1440';  % one minute in native model days
 
-connect(model, 'FSM levels', 1, 'Martins controller', 1);
+% The C storage blocks mark their complete output vector as feedthrough.
+% Sample the sensor vector once per minute, then use the previous sample.
+add_block('simulink/Discrete/Unit Delay', [model '/FSM sampled measurements'], ...
+    'SampleTime', '1/1440', ...
+    'InitialCondition', '[INIT_storage1(6) INIT_storage2(6) INIT_storage4(6) INIT_storage6(6)]');
+connect(model, 'FSM levels', 1, 'FSM sampled measurements', 1);
+connect(model, 'FSM sampled measurements', 1, 'Martins controller', 1);
 connect(model, 'FSM parameters', 1, 'Martins controller', 2);
 connect(model, 'FSM day', 1, 'Martins controller', 3);
 add_block('simulink/Signal Routing/Demux', [model '/FSM commands'], 'Outputs', '4');

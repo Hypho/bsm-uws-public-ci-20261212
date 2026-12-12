@@ -5,7 +5,22 @@ function run_ci_bsmuws()
     resultDir = fullfile(privateDir, 'results');
     assert(isfolder(resultDir), 'BSM-UWS CI results directory is missing.');
 
+    profile = getenv('BSM_CI_PROFILE');
     unitPassed = capture_stage(@test_bsmuws_fsm_step, resultDir, 'fsm-unit');
+    if strcmp(profile, 'bootstrap') || strcmp(profile, 'candidate')
+        if ~unitPassed
+            error('BSMUWS:UnitFailed', 'Controller tests failed. Diagnostic bundle will be encrypted.');
+        end
+        if strcmp(profile, 'bootstrap')
+            run_bootstrap_shard(privateDir, resultDir);
+        else
+            passed = capture_stage(@() simulate_candidate(privateDir), resultDir, 'fsm-candidate');
+            if ~passed
+                error('BSMUWS:CandidateFailed', 'Native candidate failed. Diagnostic bundle will be encrypted.');
+            end
+        end
+        return;
+    end
     openLoopPassed = capture_stage(@() simulate_case(privateDir, 'ol', ...
         'smoke', 1 / 24), resultDir, 'ol-smoke');
     fsmPassed = false;
@@ -17,7 +32,7 @@ function run_ci_bsmuws()
         error('BSMUWS:SmokeFailed', 'Native smoke check failed. Diagnostic bundle will be encrypted.');
     end
 
-    if strcmp(getenv('BSM_CI_PROFILE'), 'full')
+    if strcmp(profile, 'full')
         openLoopPassed = capture_stage(@() simulate_case(privateDir, 'ol', ...
             'full', 20), resultDir, 'ol-full');
         releaseControlPassed = capture_stage(@() simulate_case(privateDir, 'cl3', ...
@@ -41,13 +56,53 @@ function passed = capture_stage(action, resultDir, label)
     write_text(fullfile(resultDir, [label '.status.json']), jsonencode(stage));
 end
 
-function simulate_case(privateDir, mode, phase, horizon)
+function run_bootstrap_shard(privateDir, resultDir)
+    shard = str2double(getenv('BSM_CI_SHARD'));
+    assert(ismember(shard, 1:8), 'Invalid BSM-UWS bootstrap shard.');
+    parameters = [ ...
+        3.7, 1.5, 3.7, 0.7;
+        2.5, 1.5, 3.7, 0.7;
+        4.9, 1.5, 3.7, 0.7;
+        3.7, 0.2, 3.7, 0.7;
+        3.7, 2.8, 3.7, 0.7;
+        3.7, 1.5, 2.4, 0.7;
+        3.7, 1.5, 4.9, 0.7;
+        3.7, 1.5, 3.7, 0.5;
+        3.7, 1.5, 3.7, 0.9;
+        4.9, 2.8, 3.7, 0.7;
+        4.9, 1.5, 4.9, 0.7;
+        4.9, 1.5, 3.7, 0.9;
+        3.7, 2.8, 4.9, 0.7;
+        3.7, 2.8, 3.7, 0.9;
+        3.7, 1.5, 4.9, 0.9;
+        4.1, 3.7, 4.4, 1.0];
+    results = false(1, 2);
+    for draw = 1:2
+        row = 2 * (shard - 1) + draw;
+        phase = sprintf('bootstrap-%02d', row);
+        results(draw) = capture_stage(@() simulate_case(privateDir, 'fsm', ...
+            phase, 20, parameters(row, :)), resultDir, ['fsm-' phase]);
+    end
+    if ~all(results)
+        error('BSMUWS:BootstrapFailed', 'A native bootstrap case failed. Diagnostic bundle will be encrypted.');
+    end
+end
+
+function simulate_candidate(privateDir)
+    parameters = jsondecode(getenv('BSM_CI_PARAMETERS'));
+    simulate_case(privateDir, 'fsm', 'candidate', 20, parameters);
+end
+
+function simulate_case(privateDir, mode, phase, horizon, parameters)
     label = [mode '-' phase];
     requestPath = fullfile(privateDir, ['request-' label '.json']);
     resultPath = fullfile(privateDir, 'results', [label '.json']);
     request = struct('case', mode, 'days', horizon, 'result_path', resultPath);
     if strcmp(mode, 'fsm')
-        request.parameters = [4.3, 2.7, 2.9, 0.8];
+        if nargin < 5
+            parameters = [4.3, 2.7, 2.9, 0.8];
+        end
+        request.parameters = validate_parameters(parameters);
     end
     write_text(requestPath, jsonencode(request));
 
@@ -59,6 +114,15 @@ function simulate_case(privateDir, mode, phase, horizon)
     metrics = jsondecode(fileread(resultPath));
     assert(isfield(metrics, 'completed') && isequal(metrics.completed, true), ...
         'Native case did not produce a completed metrics record.');
+end
+
+function row = validate_parameters(parameters)
+    assert(isnumeric(parameters) && isreal(parameters) && isvector(parameters) && numel(parameters) == 4, ...
+        'Parameters must be four numeric grid values.');
+    row = double(parameters(:).');
+    assert(all(isfinite(row)) && all(abs(row * 10 - round(row * 10)) <= 1e-8) && ...
+        all(row >= [2.5, 0, 0, 0.5]) && all(row <= [5, 5, 5, 1]) && row(2) < row(3), ...
+        'Parameters fall outside the public benchmark grid.');
 end
 
 function write_text(path, content)
