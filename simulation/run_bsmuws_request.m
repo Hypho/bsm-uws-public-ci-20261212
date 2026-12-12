@@ -117,6 +117,7 @@ for i = 1:numel(files)
 end
 assignin('base', 'startindex', 1);
 assignin('base', 'stopindex', numel(time)-1);
+assignin('base', 't', time);
 assignin('base', 'time_eval', time(1:end-1));
 assignin('base', 'sampletime', time(2)-time(1));
 assignin('base', 'starttime', 0);
