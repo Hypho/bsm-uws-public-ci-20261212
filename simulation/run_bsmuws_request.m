@@ -32,7 +32,7 @@ end
 set_param(model, 'StartTime', '0', 'StopTime', sprintf('%.17g', end_day), ...
     'OutputOption', 'SpecifiedOutputTimes', ...
     'OutputTimes', sprintf('[0:1/288:%.17g]', end_day), ...
-    'SimulationMode', 'rapid-accelerator', 'ReturnWorkspaceOutputs', 'off');
+    'SimulationMode', 'normal', 'ReturnWorkspaceOutputs', 'off');
 % Log the same physical reporting grid in each release To File sink.
 sinks = find_system(model, 'LookUnderMasks', 'all', 'FollowLinks', 'on', 'BlockType', 'ToFile');
 for i = 1:numel(sinks)
@@ -53,7 +53,7 @@ metrics.completed = true;
 metrics.case = char(mode);
 metrics.simulated_days = end_day;
 metrics.native_model = model;
-metrics.simulink_mode = 'rapid-accelerator';
+metrics.simulink_mode = 'normal';
 metrics.divider_version = 'native-through-quota-v2';
 metrics.mex_setup_wall_s = mex_wall_s;
 metrics.simulation_wall_s = simulation_wall_s;
