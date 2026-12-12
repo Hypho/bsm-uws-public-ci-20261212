@@ -1,0 +1,88 @@
+name: BSM-UWS native simulation
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Native simulation horizon after smoke checks
+        type: choice
+        options: [smoke, full]
+        default: smoke
+
+permissions:
+  contents: read
+
+jobs:
+  simulation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      BSM_CI_PROFILE: ${{ inputs.profile || 'smoke' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Prepare the published model
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          private_dir="$RUNNER_TEMP/bsmuws-private"
+          mkdir -p "$private_dir/results" "$private_dir/encrypted"
+          printf 'BSM_CI_PRIVATE=%s\n' "$private_dir" >> "$GITHUB_ENV"
+          printf 'BSM_LOCAL_MEX_CACHE=%s\n' "$private_dir/mex" >> "$GITHUB_ENV"
+          openssl x509 -in encryption-cert.pem -noout
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/wwtmodels/System-Wide-Models/releases/download/BSMUWS/BSM-UWS.zip \
+            --output "$private_dir/release.zip"
+          printf '%s  %s\n' 29d9f48737501ac0046804327d2e4cafaf043c652e42bde07263ed782e3a41f6 \
+            "$private_dir/release.zip" | sha256sum --check --status
+          unzip -q "$private_dir/release.zip" -d "$private_dir/release"
+          published_model="$private_dir/release/BSM-UWS/BSM-UWS"
+          test -f "$published_model/bsmuws_ol.slx"
+          test -f "$published_model/bsmuws_cl3.slx"
+          gcc --version | sed -n '1p'
+          cp -a "$published_model" "$private_dir/model-ol-smoke"
+          cp -a "$published_model" "$private_dir/model-fsm-smoke"
+          if [[ "$BSM_CI_PROFILE" == full ]]; then
+            cp -a "$published_model" "$private_dir/model-ol-full"
+            cp -a "$published_model" "$private_dir/model-fsm-full"
+          fi
+
+      - name: Set up MATLAB and Simulink
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: R2025a
+          products: Simulink Stateflow
+
+      - name: Run states and the native coupled model
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath(fullfile(pwd,'simulation')); addpath(fullfile(pwd,'ci')); run_ci_bsmuws
+
+      - name: Encrypt results and diagnostics
+        id: encrypt
+        if: ${{ always() && steps.prepare.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tar -czf "$BSM_CI_PRIVATE/results.tar.gz" -C "$BSM_CI_PRIVATE" results
+          openssl cms -encrypt -binary -aes256 \
+            -in "$BSM_CI_PRIVATE/results.tar.gz" \
+            -out "$BSM_CI_PRIVATE/encrypted/bsmuws-results.cms" -outform DER \
+            encryption-cert.pem
+          test -s "$BSM_CI_PRIVATE/encrypted/bsmuws-results.cms"
+
+      - name: Upload encrypted results only
+        if: ${{ always() && steps.encrypt.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: bsmuws-encrypted-results
+          path: ${{ env.BSM_CI_PRIVATE }}/encrypted/bsmuws-results.cms
+          if-no-files-found: error
+          retention-days: 1
